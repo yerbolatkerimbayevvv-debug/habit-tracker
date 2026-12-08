@@ -35,13 +35,17 @@ public sealed class SecurityRepository
                 (N'dbo.fn_CurrentStreak',   N'функция')) AS o (ObjectName, Kind)
         """;
 
+    /// <summary>
+    /// Матрица действующих прав. SELECT/INSERT/UPDATE/DELETE имеют смысл для таблиц и представлений,
+    /// EXECUTE — для процедур и скалярных функций; для остальных сочетаний возвращается NULL («—»).
+    /// </summary>
     private const string MatrixSql = $"""
         SELECT  o.ObjectName AS [Объект], o.Kind AS [Вид],
-                HAS_PERMS_BY_NAME(o.ObjectName, N'OBJECT', N'SELECT')  AS [SELECT],
-                HAS_PERMS_BY_NAME(o.ObjectName, N'OBJECT', N'INSERT')  AS [INSERT],
-                HAS_PERMS_BY_NAME(o.ObjectName, N'OBJECT', N'UPDATE')  AS [UPDATE],
-                HAS_PERMS_BY_NAME(o.ObjectName, N'OBJECT', N'DELETE')  AS [DELETE],
-                HAS_PERMS_BY_NAME(o.ObjectName, N'OBJECT', N'EXECUTE') AS [EXECUTE]
+                CASE WHEN o.Kind IN (N'таблица', N'представление') THEN HAS_PERMS_BY_NAME(o.ObjectName, N'OBJECT', N'SELECT') END AS [SELECT],
+                CASE WHEN o.Kind IN (N'таблица', N'представление') THEN HAS_PERMS_BY_NAME(o.ObjectName, N'OBJECT', N'INSERT') END AS [INSERT],
+                CASE WHEN o.Kind IN (N'таблица', N'представление') THEN HAS_PERMS_BY_NAME(o.ObjectName, N'OBJECT', N'UPDATE') END AS [UPDATE],
+                CASE WHEN o.Kind IN (N'таблица', N'представление') THEN HAS_PERMS_BY_NAME(o.ObjectName, N'OBJECT', N'DELETE') END AS [DELETE],
+                CASE WHEN o.Kind IN (N'процедура', N'функция')     THEN HAS_PERMS_BY_NAME(o.ObjectName, N'OBJECT', N'EXECUTE') END AS [EXECUTE]
         FROM {SecurableObjects};
         """;
 

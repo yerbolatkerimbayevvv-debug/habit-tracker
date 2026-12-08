@@ -53,16 +53,27 @@ public class TransactionsModel : AppPageModel
             }
             catch (SqlException ex)
             {
-                steps.Add("ОШИБКА: " + SqlErrors.Translate(ex));
-                steps.Add("Блок CATCH процедуры выполнил ROLLBACK TRANSACTION и передал ошибку приложению (THROW).");
-                Fail("Транзакция отменена (ROLLBACK): " + SqlErrors.Translate(ex));
+                var message = SqlErrors.Translate(ex);
+                steps.Add("ОШИБКА: " + message);
+
+                if (ex.Number is >= 50030 and <= 50034)
+                {
+                    // ошибки проверок процедуры: THROW до BEGIN TRANSACTION
+                    steps.Add("Процедура отклонила операцию на этапе проверок, до BEGIN TRANSACTION — изменений не было.");
+                    Fail("Операция отклонена: " + message);
+                }
+                else
+                {
+                    steps.Add("Блок CATCH процедуры выполнил ROLLBACK TRANSACTION и передал ошибку приложению (THROW).");
+                    Fail("Транзакция отменена (ROLLBACK): " + message);
+                }
             }
 
             var sourceAfter = await _habits.CountLogsAsync(sourceId);
             var targetAfter = await _habits.CountLogsAsync(targetId);
             steps.Add($"После: у исходной привычки {sourceAfter} отметок, у целевой {targetAfter}.");
             if (sourceAfter == sourceBefore && targetAfter == targetBefore)
-                steps.Add("Данные не изменились: все шаги транзакции отменены как одно целое (атомарность).");
+                steps.Add("Данные не изменились: операция выполняется целиком или не выполняется совсем (атомарность).");
         }
         catch (SqlException ex)
         {

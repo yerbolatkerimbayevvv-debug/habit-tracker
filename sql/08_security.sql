@@ -10,11 +10,12 @@
             база   -> USER  (с кем сопоставлен логин в базе)
             база   -> ROLE  (набор прав; права выдаются ролям, а не людям)
 
-   Учётные записи (УЧЕБНЫЕ пароли — только для демонстрации на своём ПК):
-     hta_admin   Habit#2026-A    роль role_habit_admin   — полный доступ к данным
-     hta_editor  Habit#2026-E   роль role_habit_editor  — ведёт привычки и отметки
-     hta_viewer  Habit#2026-V   роль role_habit_viewer  — только чтение
-     hta_job     Habit#2026-J     владелец заданий SQL Server Agent (ЛЗ 14)
+   Учётные записи (УЧЕБНЫЕ пароли — только для демонстрации на своём ПК;
+   длина 20 символов, чтобы пройти политику паролей Windows при CHECK_POLICY = ON):
+     hta_admin   Habit#Tracker-2026-A   роль role_habit_admin   — полный доступ к данным
+     hta_editor  Habit#Tracker-2026-E   роль role_habit_editor  — ведёт привычки и отметки
+     hta_viewer  Habit#Tracker-2026-V   роль role_habit_viewer  — только чтение
+     hta_job     Habit#Tracker-2026-J   владелец заданий SQL Server Agent (ЛЗ 14)
 
    Для входа под SQL-логинами на сервере должен быть включён смешанный
    режим аутентификации (SQL Server and Windows Authentication mode).
@@ -24,13 +25,13 @@ GO
 
 /* ---------- 1. LOGINS: учётные записи уровня сервера ---------- */
 IF SUSER_ID(N'hta_admin') IS NULL
-    CREATE LOGIN hta_admin  WITH PASSWORD = N'Habit#2026-A',  DEFAULT_DATABASE = HabitTrackerApp, CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;
+    CREATE LOGIN hta_admin  WITH PASSWORD = N'Habit#Tracker-2026-A',  DEFAULT_DATABASE = HabitTrackerApp, CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;
 IF SUSER_ID(N'hta_editor') IS NULL
-    CREATE LOGIN hta_editor WITH PASSWORD = N'Habit#2026-E', DEFAULT_DATABASE = HabitTrackerApp, CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;
+    CREATE LOGIN hta_editor WITH PASSWORD = N'Habit#Tracker-2026-E', DEFAULT_DATABASE = HabitTrackerApp, CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;
 IF SUSER_ID(N'hta_viewer') IS NULL
-    CREATE LOGIN hta_viewer WITH PASSWORD = N'Habit#2026-V', DEFAULT_DATABASE = HabitTrackerApp, CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;
+    CREATE LOGIN hta_viewer WITH PASSWORD = N'Habit#Tracker-2026-V', DEFAULT_DATABASE = HabitTrackerApp, CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;
 IF SUSER_ID(N'hta_job') IS NULL
-    CREATE LOGIN hta_job    WITH PASSWORD = N'Habit#2026-J',   DEFAULT_DATABASE = HabitTrackerApp, CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;
+    CREATE LOGIN hta_job    WITH PASSWORD = N'Habit#Tracker-2026-J',   DEFAULT_DATABASE = HabitTrackerApp, CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;
 GO
 
 USE HabitTrackerApp;

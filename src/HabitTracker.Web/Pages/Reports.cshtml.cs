@@ -47,7 +47,11 @@ public class ReportsModel : AppPageModel
 
             if (R == "member")
             {
-                MemberId ??= Members.FirstOrDefault()?.Id;
+                if (MemberId is null)
+                {
+                    var members = await _catalog.MembersAsync();
+                    MemberId = (members.FirstOrDefault(m => m.HabitsCount > 0) ?? members.FirstOrDefault())?.MemberId;
+                }
                 if (MemberId is { } memberId)
                 {
                     (MemberSummary, MemberDetails) =
