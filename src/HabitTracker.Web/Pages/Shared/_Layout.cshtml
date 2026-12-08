@@ -1,0 +1,82 @@
+@inject UserSession Session
+@{
+    var current = (ViewContext.RouteData.Values["page"] as string) ?? "";
+    string Active(string page) => current == page || (page.EndsWith("/Index") && page != "/Index" && current.StartsWith(page[..^5])) ? "active" : "";
+    var info = Session.Info;
+}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · Трекер привычек</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+<div class="shell">
+    <aside class="sidebar">
+        <a class="brand" asp-page="/Index">
+            <span class="brand-mark">✓</span>
+            <span>Трекер привычек</span>
+        </a>
+
+        @if (info is not null)
+        {
+            <div class="nav-group">Трекер</div>
+            <a class="nav-link @Active("/Index")" asp-page="/Index">Сегодня <span class="lab">ЛЗ 9</span></a>
+            <a class="nav-link @Active("/Habits/Index")" asp-page="/Habits/Index">Привычки <span class="lab">ЛЗ 10–11</span></a>
+            <a class="nav-link @Active("/Members")" asp-page="/Members">Участники <span class="lab">ЛЗ 10</span></a>
+            <a class="nav-link @Active("/Categories")" asp-page="/Categories">Категории <span class="lab">ЛЗ 10</span></a>
+
+            <div class="nav-group">T-SQL</div>
+            <a class="nav-link @Active("/Reports")" asp-page="/Reports">Отчёты и запросы <span class="lab">ЛЗ 4–5</span></a>
+            <a class="nav-link @Active("/Audit")" asp-page="/Audit">Аудит и триггеры <span class="lab">ЛЗ 6</span></a>
+            <a class="nav-link @Active("/Transactions")" asp-page="/Transactions">Транзакции <span class="lab">ЛЗ 7</span></a>
+
+            <div class="nav-group">Администрирование</div>
+            <a class="nav-link @Active("/Security")" asp-page="/Security">Безопасность <span class="lab">ЛЗ 8, 12</span></a>
+            <a class="nav-link @Active("/Backup")" asp-page="/Backup">Резервные копии <span class="lab">ЛЗ 13</span></a>
+            <a class="nav-link @Active("/Agent")" asp-page="/Agent">SQL Server Agent <span class="lab">ЛЗ 14</span></a>
+        }
+
+        <div class="nav-group">Проект</div>
+        <a class="nav-link @Active("/Syllabus")" asp-page="/Syllabus">Карта силлабуса <span class="lab">ЛЗ 15</span></a>
+        <a class="nav-link @Active("/Setup")" asp-page="/Setup">Установка БД <span class="lab">ЛЗ 1–3</span></a>
+        @if (info is null)
+        {
+            <a class="nav-link @Active("/Login")" asp-page="/Login">Вход</a>
+        }
+    </aside>
+
+    <div class="main">
+        <header class="topbar">
+            <h1>@ViewData["Title"]</h1>
+            @if (info is not null)
+            {
+                <div class="userbox">
+                    <span class="who">
+                        <strong>@info.Login</strong>
+                        <span class="role @info.RoleCss">@info.RoleTitle</span>
+                    </span>
+                    <form method="post" asp-page="/Login" asp-page-handler="Logout">
+                        <button type="submit" class="btn btn-small">Выйти</button>
+                    </form>
+                </div>
+            }
+        </header>
+
+        <main class="content">
+            @if (TempData["FlashOk"] is string ok)
+            {
+                <div class="alert alert-ok">@ok</div>
+            }
+            @if (TempData["FlashError"] is string error)
+            {
+                <div class="alert alert-error">@error</div>
+            }
+            @RenderBody()
+        </main>
+    </div>
+</div>
+</body>
+</html>

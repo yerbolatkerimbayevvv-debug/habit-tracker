@@ -1,0 +1,65 @@
+@page
+@model LoginModel
+@{
+    ViewData["Title"] = "Вход";
+    var returnUrl = Request.Query["returnUrl"].ToString();
+}
+
+<div class="login-wrap">
+    <details class="topic" open>
+        <summary><span class="lab">ЛЗ 12</span> Интеграция учётных записей и ролей SQL Server с приложением</summary>
+        <p>Вход выполняется учётной записью SQL Server (Login). Пароль проверяет сервер: приложение открывает подключение
+           с введёнными данными. Затем функции <code>IS_ROLEMEMBER</code> и <code>HAS_PERMS_BY_NAME</code> сообщают роль и права,
+           и интерфейс подстраивается под них. Запрещённую операцию сервер отклонит, даже если обойти интерфейс.</p>
+    </details>
+
+    @if (Model.ErrorMessage is not null)
+    {
+        <div class="alert alert-error">@Model.ErrorMessage</div>
+    }
+
+    @if (Model.WindowsOnly)
+    {
+        <div class="alert alert-warn">
+            На сервере включена только Windows-аутентификация, поэтому SQL-логины подключиться не могут.
+            Включите смешанный режим на странице <a asp-page="/Setup">«Установка БД»</a> и перезапустите службу SQL Server,
+            либо войдите владельцем базы.
+        </div>
+    }
+
+    <div class="cols">
+        <div class="card">
+            <h2>Вход под SQL-логином</h2>
+            <form method="post" asp-route-returnUrl="@returnUrl" autocomplete="off">
+                <div class="field">
+                    <label asp-for="UserLogin">Логин</label>
+                    <input asp-for="UserLogin" type="text" maxlength="128" required placeholder="например, hta_editor" />
+                </div>
+                <div class="field">
+                    <label asp-for="UserPassword">Пароль</label>
+                    <input asp-for="UserPassword" type="password" maxlength="128" required />
+                </div>
+                <button class="btn btn-primary" type="submit">Войти</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2>Учебные учётные записи</h2>
+            <div class="table-wrap">
+                <table class="grid">
+                    <thead><tr><th>Login</th><th>Роль базы</th><th>Что может</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>hta_viewer</code></td><td>role_habit_viewer</td><td>только чтение; журнал аудита закрыт (DENY)</td></tr>
+                        <tr><td><code>hta_editor</code></td><td>role_habit_editor</td><td>ведёт привычки и отметки; удалять привычки нельзя (DENY)</td></tr>
+                        <tr><td><code>hta_admin</code></td><td>role_habit_admin</td><td>все операции с данными, аудит, обслуживание</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="muted small">Пароли заданы в скрипте <code>sql/08_security.sql</code> (учебные, только для своего компьютера).</p>
+
+            <form method="post" asp-page-handler="Owner" asp-route-returnUrl="@returnUrl">
+                <button class="btn" type="submit">Войти владельцем базы (Windows-аутентификация)</button>
+            </form>
+        </div>
+    </div>
+</div>

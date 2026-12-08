@@ -1,0 +1,163 @@
+@page
+@model HabitTracker.Web.Pages.Habits.IndexModel
+@{
+    ViewData["Title"] = "Привычки";
+    var canInsert = Model.Session.Can(Perm.HabitsInsert);
+    var canUpdate = Model.Session.Can(Perm.HabitsUpdate);
+    var canCheckIn = Model.Session.Can(Perm.CheckIn);
+}
+
+<details class="topic">
+    <summary><span class="lab">ЛЗ 10–11</span> CRUD, поиск, фильтрация и вызов хранимой процедуры</summary>
+    <ul>
+        <li><strong>Поиск и фильтры</strong> выполняет процедура <code>dbo.usp_SearchHabits</code>: входные параметры — условия,
+            OUTPUT-параметр <code>@@TotalCount</code> — число найденных строк для постраничного вывода.</li>
+        <li><strong>CRUD</strong>: создание и изменение — форма привычки (INSERT / UPDATE с параметрами), удаление — на странице привычки.</li>
+        <li><strong>Права</strong>: кнопки показываются по результату <code>HAS_PERMS_BY_NAME</code> для вашей роли.</li>
+    </ul>
+    <pre class="sql">EXEC dbo.usp_SearchHabits
+     @@Search = @@q, @@CategoryId = @@categoryId, @@MemberId = @@memberId, @@Frequency = @@frequency,
+     @@IncludeArchived = @@archived, @@SortBy = @@sort, @@PageNumber = @@page, @@PageSize = 8,
+     @@TotalCount = @@total OUTPUT;</pre>
+</details>
+
+<div class="card">
+    <form method="get">
+        <div class="form-grid">
+            <div class="field">
+                <label asp-for="Filter.Q">Поиск по названию и описанию</label>
+                <input asp-for="Filter.Q" type="search" maxlength="100" placeholder="например, бег" />
+            </div>
+            <div class="field">
+                <label asp-for="Filter.MemberId">Участник</label>
+                <select asp-for="Filter.MemberId">
+                    <option value="">все</option>
+                    @foreach (var item in Model.Members)
+                    {
+                        <option value="@item.Id">@item.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label asp-for="Filter.CategoryId">Категория</label>
+                <select asp-for="Filter.CategoryId">
+                    <option value="">все</option>
+                    @foreach (var item in Model.Categories)
+                    {
+                        <option value="@item.Id">@item.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label asp-for="Filter.Frequency">Частота</label>
+                <select asp-for="Filter.Frequency">
+                    <option value="">любая</option>
+                    <option value="daily">ежедневно</option>
+                    <option value="weekly">еженедельно</option>
+                </select>
+            </div>
+            <div class="field">
+                <label asp-for="Filter.Sort">Сортировка</label>
+                <select asp-for="Filter.Sort">
+                    <option value="title">по названию</option>
+                    <option value="streak">по текущей серии</option>
+                    <option value="logs">по числу отметок</option>
+                    <option value="recent">по последней отметке</option>
+                </select>
+            </div>
+        </div>
+        <div class="row" style="margin-top:12px">
+            <label class="row" style="margin:0;font-weight:400">
+                <input type="checkbox" name="Filter.Archived" value="true" checked="@Model.Filter.Archived" /> показывать архивные
+            </label>
+            <span class="spacer"></span>
+            <a class="btn" asp-page="/Habits/Index">Сбросить</a>
+            <button class="btn btn-primary" type="submit">Найти</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-head">
+        <h2>Найдено: @Model.Total</h2>
+        @if (canInsert)
+        {
+            <a class="btn btn-primary" asp-page="/Habits/Edit">+ Новая привычка</a>
+        }
+    </div>
+
+    @if (Model.Items.Count == 0)
+    {
+        <p class="muted">По заданным условиям ничего не найдено.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="grid">
+                <thead>
+                    <tr>
+                        <th>Привычка</th><th>Участник</th><th>Категория</th><th>Частота</th>
+                        <th>Серия</th><th>Отметок</th><th>Последняя</th><th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var habit in Model.Items)
+                    {
+                        <tr>
+                            <td>
+                                <a asp-page="/Habits/Details" asp-route-id="@habit.HabitId"><strong>@habit.Title</strong></a>
+                                @if (habit.IsArchived)
+                                {
+                                    <span class="tag tag-off">архив</span>
+                                }
+                                @if (!string.IsNullOrEmpty(habit.Description))
+                                {
+                                    <div class="muted small">@habit.Description</div>
+                                }
+                            </td>
+                            <td>@habit.MemberName</td>
+                            <td class="nowrap"><span class="dot" style="background:@habit.CategoryColor"></span>@habit.CategoryName</td>
+                            <td class="nowrap">@habit.FrequencyTitle</td>
+                            <td class="streak nowrap">@habit.CurrentStreak дн.</td>
+                            <td>@habit.TotalLogs</td>
+                            <td class="nowrap">@(habit.LastLogDate?.ToString("dd.MM.yyyy") ?? "—")</td>
+                            <td class="actions">
+                                @if (canCheckIn && !habit.IsArchived)
+                                {
+                                    <form method="post" asp-page-handler="CheckIn" asp-route-id="@habit.HabitId" asp-all-route-data="Model.RouteFor(Model.Filter.PageNo)">
+                                        <button class="btn btn-small btn-ok" type="submit" title="Отметить сегодня">✓</button>
+                                    </form>
+                                }
+                                @if (canUpdate)
+                                {
+                                    <a class="btn btn-small" asp-page="/Habits/Edit" asp-route-id="@habit.HabitId">Изменить</a>
+                                    <form method="post" asp-page-handler="Archive" asp-route-id="@habit.HabitId" asp-route-archived="@(!habit.IsArchived)" asp-all-route-data="Model.RouteFor(Model.Filter.PageNo)">
+                                        <button class="btn btn-small" type="submit">@(habit.IsArchived ? "Из архива" : "В архив")</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.TotalPages > 1)
+        {
+            <div class="pager">
+                @for (var p = 1; p <= Model.TotalPages; p++)
+                {
+                    if (p == Model.Filter.PageNo)
+                    {
+                        <span class="current">@p</span>
+                    }
+                    else
+                    {
+                        <a class="btn btn-small" asp-page="/Habits/Index" asp-all-route-data="Model.RouteFor(p)">@p</a>
+                    }
+                }
+                <span class="muted small">страница @Model.Filter.PageNo из @Model.TotalPages</span>
+            </div>
+        }
+    }
+</div>

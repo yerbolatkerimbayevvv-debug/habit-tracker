@@ -1,0 +1,123 @@
+@page
+@model AgentModel
+@{
+    ViewData["Title"] = "SQL Server Agent";
+    var info = Model.Info;
+}
+
+<details class="topic">
+    <summary><span class="lab">ЛЗ 14</span> Jobs и Schedules: автоматическое резервное копирование и безопасное выполнение задач</summary>
+    <ul>
+        <li><strong>Job</strong> — задание из шагов; <strong>Schedule</strong> — расписание запуска. Всё хранится в системной базе <code>msdb</code>.</li>
+        <li>Задание 1: ежедневно в 02:00 — полная копия, затем очистка журнала аудита. Задание 2: каждый час — копия журнала транзакций.</li>
+        <li><strong>Безопасное выполнение</strong>: владелец заданий — логин <code>hta_job</code> с минимальными правами
+            (роль <code>db_backupoperator</code> и EXECUTE на две процедуры). Шаги T-SQL заданий, которыми владеет не-sysadmin,
+            Agent выполняет от имени владельца.</li>
+        <li>Скрипт: <code>sql/09_agent_jobs.sql</code>.</li>
+    </ul>
+</details>
+
+@if (info is not null)
+{
+    @if (info.IsExpress)
+    {
+        <div class="alert alert-warn">
+            <strong>Редакция @info.Edition: службы SQL Server Agent в ней нет.</strong>
+            Определения заданий и расписаний создаются в <code>msdb</code> и показаны ниже, но запускать их по расписанию некому.
+            Что можно показать на Express:
+            <ol class="steps" style="margin-top:6px">
+                <li>создать задания скриптом и показать их шаги и расписания (кнопка «Создать задания»);</li>
+                <li>выполнить шаги задания сейчас от имени <code>hta_job</code> (кнопка «Выполнить шаги сейчас»);</li>
+                <li>настроить настоящий запуск по расписанию через Планировщик заданий Windows: <code>scripts\schedule_backup_task.cmd</code>.</li>
+            </ol>
+            Для полноценной демонстрации Agent установите бесплатную редакцию SQL Server Developer и укажите её экземпляр в <code>appsettings.json</code>.
+        </div>
+    }
+    else
+    {
+        <div class="alert @(info.AgentRunning ? "alert-ok" : "alert-warn")">
+            Редакция: <strong>@info.Edition</strong>. Служба SQL Server Agent: <strong>@(info.AgentStatus ?? "состояние неизвестно")</strong>.
+            @if (!info.AgentRunning)
+            {
+                <span>Запустите службу в SQL Server Configuration Manager, иначе задания не будут выполняться.</span>
+            }
+        </div>
+    }
+}
+
+@if (Model.Log.Count > 0)
+{
+    <div class="card">
+        <h2>Журнал: @Model.LogTitle</h2>
+        <pre class="log">@foreach (var line in Model.Log)
+{<span class="@(line.StartsWith("ОШИБКА") ? "err" : "")">@line</span>@("\n")}</pre>
+    </div>
+}
+
+<div class="card">
+    <div class="card-head">
+        <h2>Задания (msdb.dbo.sysjobs)</h2>
+        <div class="row">
+            <form method="post" asp-page-handler="Create">
+                <button class="btn btn-primary" type="submit">Создать задания</button>
+            </form>
+            <form method="post" asp-page-handler="RunNow">
+                <button class="btn" type="submit">Выполнить шаги сейчас</button>
+            </form>
+        </div>
+    </div>
+    @if (Model.Jobs is not null)
+    {
+        <partial name="_Table" model="Model.Jobs" />
+    }
+
+    @if (Model.JobNames.Count > 0 && info is { IsExpress: false })
+    {
+        <form method="post" asp-page-handler="Start" class="row" style="margin-top:8px">
+            <select name="jobName" style="max-width:380px">
+                @foreach (var name in Model.JobNames)
+                {
+                    <option>@name</option>
+                }
+            </select>
+            <button class="btn" type="submit">Запустить через Agent (sp_start_job)</button>
+        </form>
+    }
+</div>
+
+<div class="card">
+    <h2>Шаги заданий (sysjobsteps)</h2>
+    @if (Model.Steps is not null)
+    {
+        <partial name="_Table" model="Model.Steps" />
+    }
+</div>
+
+<div class="cols">
+    <div class="card">
+        <h2>Расписания (sysschedules)</h2>
+        @if (Model.Schedules is not null)
+        {
+            <partial name="_Table" model="Model.Schedules" />
+        }
+    </div>
+    <div class="card">
+        <h2>История запусков (sysjobhistory)</h2>
+        @if (Model.History is not null)
+        {
+            <partial name="_Table" model="Model.History" />
+        }
+    </div>
+</div>
+
+<div class="card">
+    <h2>Как это устроено</h2>
+    <pre class="sql">EXEC msdb.dbo.sp_add_job      @@job_name = N'HabitTrackerApp - Full backup (nightly)', @@owner_login_name = N'hta_job';
+EXEC msdb.dbo.sp_add_jobstep  @@job_name = ..., @@subsystem = N'TSQL', @@database_name = N'HabitTrackerApp',
+                              @@command = N'EXEC dbo.usp_BackupDatabase @@BackupType = ''FULL'';';
+EXEC msdb.dbo.sp_add_schedule @@schedule_name = N'HabitTrackerApp - ежедневно в 02:00',
+                              @@freq_type = 4, @@freq_interval = 1, @@active_start_time = 20000;
+EXEC msdb.dbo.sp_attach_schedule @@job_name = ..., @@schedule_id = ...;
+EXEC msdb.dbo.sp_add_jobserver   @@job_name = ..., @@server_name = N'(local)';
+EXEC msdb.dbo.sp_start_job       @@job_name = ...;      -- запуск вручную</pre>
+</div>

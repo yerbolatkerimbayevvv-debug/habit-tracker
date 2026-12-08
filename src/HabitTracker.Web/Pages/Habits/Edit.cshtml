@@ -1,0 +1,103 @@
+@page
+@model HabitTracker.Web.Pages.Habits.EditModel
+@{
+    ViewData["Title"] = Model.IsNew ? "Новая привычка" : "Изменение привычки";
+}
+
+<details class="topic">
+    <summary><span class="lab">ЛЗ 10–11</span> Параметризованные INSERT / UPDATE и проверка ввода</summary>
+    <p>Значения формы передаются в запрос параметрами (<code>SqlParameter</code>), а не подстановкой в текст SQL.
+       Проверка ввода — три слоя: атрибуты HTML5, проверка модели на сервере, ограничения базы.
+       Попробуйте сохранить привычку с уже существующим названием — сработает <code>UNIQUE (MemberId, Title)</code>.</p>
+    <pre class="sql">INSERT INTO dbo.Habits (MemberId, CategoryId, Title, Description, Frequency, TargetPerWeek, StartDate, IsArchived)
+VALUES (@@MemberId, @@CategoryId, @@Title, @@Description, @@Frequency, @@TargetPerWeek, @@StartDate, @@IsArchived);
+SELECT CAST(SCOPE_IDENTITY() AS INT);
+
+UPDATE dbo.Habits
+SET MemberId = @@MemberId, CategoryId = @@CategoryId, Title = @@Title, ...
+WHERE HabitId = @@HabitId;</pre>
+</details>
+
+<div class="card" style="max-width:760px">
+    <form method="post">
+        <div asp-validation-summary="ModelOnly"></div>
+
+        <div class="field">
+            <label asp-for="Input.Title"></label>
+            <input asp-for="Input.Title" type="text" required minlength="2" maxlength="100" />
+            <span asp-validation-for="Input.Title"></span>
+        </div>
+
+        <div class="field">
+            <label asp-for="Input.Description"></label>
+            <textarea asp-for="Input.Description" maxlength="500"></textarea>
+            <span asp-validation-for="Input.Description"></span>
+        </div>
+
+        <div class="form-grid" style="margin-bottom:12px">
+            <div class="field">
+                <label asp-for="Input.MemberId"></label>
+                <select asp-for="Input.MemberId" required>
+                    <option value="">— выберите —</option>
+                    @foreach (var item in Model.Members)
+                    {
+                        <option value="@item.Id">@item.Name</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.MemberId"></span>
+            </div>
+            <div class="field">
+                <label asp-for="Input.CategoryId"></label>
+                <select asp-for="Input.CategoryId" required>
+                    <option value="">— выберите —</option>
+                    @foreach (var item in Model.Categories)
+                    {
+                        <option value="@item.Id">@item.Name</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.CategoryId"></span>
+            </div>
+        </div>
+
+        <div class="form-grid" style="margin-bottom:12px">
+            <div class="field">
+                <label asp-for="Input.Frequency"></label>
+                <select asp-for="Input.Frequency">
+                    <option value="daily">ежедневно (7 раз в неделю)</option>
+                    <option value="weekly">еженедельно (1–6 раз в неделю)</option>
+                </select>
+                <span asp-validation-for="Input.Frequency"></span>
+            </div>
+            <div class="field">
+                <label asp-for="Input.TargetPerWeek"></label>
+                <input asp-for="Input.TargetPerWeek" type="number" min="1" max="7" required />
+                <span asp-validation-for="Input.TargetPerWeek"></span>
+            </div>
+            <div class="field">
+                <label asp-for="Input.StartDate"></label>
+                <input asp-for="Input.StartDate" type="date" required />
+                <span asp-validation-for="Input.StartDate"></span>
+            </div>
+        </div>
+
+        @if (!Model.IsNew)
+        {
+            <div class="field-inline">
+                <input asp-for="Input.IsArchived" type="checkbox" />
+                <label asp-for="Input.IsArchived"></label>
+            </div>
+        }
+
+        <div class="row">
+            <button class="btn btn-primary" type="submit">Сохранить</button>
+            @if (Model.IsNew)
+            {
+                <a class="btn" asp-page="/Habits/Index">Отмена</a>
+            }
+            else
+            {
+                <a class="btn" asp-page="/Habits/Details" asp-route-id="@Model.Id">Отмена</a>
+            }
+        </div>
+    </form>
+</div>

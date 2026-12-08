@@ -1,0 +1,153 @@
+@page
+@model SecurityModel
+@{
+    ViewData["Title"] = "Безопасность";
+}
+
+<details class="topic">
+    <summary><span class="lab">ЛЗ 8, 12</span> Logins, Users, Roles, GRANT / DENY / REVOKE и проверка прав</summary>
+    <ul>
+        <li><strong>Login</strong> — учётная запись сервера (кто может подключиться). <strong>User</strong> — пользователь базы,
+            сопоставленный логину. <strong>Role</strong> — набор прав; права выдаются ролям.</li>
+        <li><strong>GRANT</strong> разрешает, <strong>DENY</strong> запрещает (сильнее любого GRANT), <strong>REVOKE</strong> убирает и то и другое.</li>
+        <li>Принцип минимальных привилегий: читателю — только SELECT, редактору — ещё INSERT / UPDATE, удаление привычек ему запрещено явно.</li>
+        <li>Матрица ниже — ответ самого сервера: функция <code>HAS_PERMS_BY_NAME</code>. Для проверки чужих прав используется
+            <code>EXECUTE AS USER … REVERT</code>.</li>
+        <li>Скрипт: <code>sql/08_security.sql</code>; проверки для SSMS: <code>sql/demo/lab08_security_check.sql</code>.</li>
+    </ul>
+</details>
+
+<div class="card">
+    <div class="card-head">
+        <h2>Моё подключение</h2>
+        <form method="post" asp-page-handler="Refresh">
+            <button class="btn btn-small" type="submit">Перечитать права</button>
+        </form>
+    </div>
+    @if (Model.WhoAmI is not null)
+    {
+        <partial name="_Table" model="Model.WhoAmI" />
+    }
+    <h3 style="margin:14px 0 8px">Мои действующие права</h3>
+    <pre class="sql">SELECT HAS_PERMS_BY_NAME(N'dbo.Habits', N'OBJECT', N'DELETE');   -- 1: разрешено, 0: запрещено</pre>
+    @if (Model.MyPermissions is not null)
+    {
+        <partial name="_Matrix" model="Model.MyPermissions" />
+    }
+</div>
+
+@if (!Model.IsAdmin)
+{
+    <div class="alert alert-info">
+        Списки логинов, ролей и управление правами доступны роли <code>role_habit_admin</code> и владельцу базы.
+        Войдите как <code>hta_admin</code>, чтобы увидеть остальную часть страницы.
+    </div>
+}
+else
+{
+    @if (Model.WindowsOnly)
+    {
+        <div class="alert alert-warn">
+            На сервере включена только Windows-аутентификация: SQL-логины созданы, но подключиться не могут.
+            Включите смешанный режим на странице <a asp-page="/Setup">«Установка БД»</a>.
+        </div>
+    }
+
+    <div class="cols">
+        <div class="card">
+            <h2>Logins — уровень сервера</h2>
+            @if (Model.Logins is not null)
+            {
+                <partial name="_Table" model="Model.Logins" />
+            }
+        </div>
+        <div class="card">
+            <h2>Users — уровень базы</h2>
+            @if (Model.Users is not null)
+            {
+                <partial name="_Table" model="Model.Users" />
+            }
+        </div>
+    </div>
+
+    <div class="cols">
+        <div class="card">
+            <h2>Roles и их участники</h2>
+            @if (Model.RoleMembers is not null)
+            {
+                <partial name="_Table" model="Model.RoleMembers" />
+            }
+        </div>
+
+        <div class="card">
+            <h2>Выдать, запретить или отозвать право</h2>
+            <form method="post" asp-page-handler="Apply">
+                <div class="form-grid" style="margin-bottom:12px">
+                    <div class="field">
+                        <label for="op">Действие</label>
+                        <select id="op" name="op">
+                            @foreach (var item in SecurityRepository.Actions)
+                            {
+                                <option>@item</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="permission">Право</label>
+                        <select id="permission" name="permission">
+                            @foreach (var item in SecurityRepository.Permissions)
+                            {
+                                <option>@item</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="form-grid" style="margin-bottom:12px">
+                    <div class="field">
+                        <label for="objectName">Объект схемы dbo</label>
+                        <select id="objectName" name="objectName">
+                            @foreach (var item in Model.ObjectNames)
+                            {
+                                <option>@item</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="role">Роль</label>
+                        <select id="role" name="role">
+                            @foreach (var item in SecurityRepository.Roles)
+                            {
+                                <option>@item</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <button class="btn btn-primary" type="submit">Выполнить</button>
+            </form>
+            <p class="muted small" style="margin-top:10px">
+                Пример: <code>GRANT DELETE ON dbo.Categories TO role_habit_editor</code> — в матрице ниже у <code>hta_editor</code> появится ✔;
+                затем <code>REVOKE</code> — право исчезнет. Имена проверяются по списку и экранируются: подставить произвольный SQL нельзя.
+            </p>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Выданные и запрещённые права (sys.database_permissions)</h2>
+        @if (Model.Permissions is not null)
+        {
+            <partial name="_Table" model="Model.Permissions" />
+        }
+    </div>
+
+    <div class="card">
+        <h2>Матрица прав учебных учётных записей</h2>
+        <pre class="sql">EXECUTE AS USER = N'hta_viewer';
+SELECT HAS_PERMS_BY_NAME(N'dbo.Habits', N'OBJECT', N'INSERT');   -- ответ от имени hta_viewer
+REVERT;</pre>
+        @foreach (var (user, matrix) in Model.UserMatrices)
+        {
+            <h3 style="margin:14px 0 8px"><code>@user</code></h3>
+            <partial name="_Matrix" model="matrix" />
+        }
+    </div>
+}

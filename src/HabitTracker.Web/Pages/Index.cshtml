@@ -1,0 +1,84 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Сегодня";
+    var canCheckIn = Model.Session.Can(Perm.CheckIn);
+    var canUndo = Model.Session.Can(Perm.LogsDelete);
+}
+
+<details class="topic">
+    <summary><span class="lab">ЛЗ 9</span> Подключение приложения к SQL Server и первый запрос</summary>
+    <p>Страница открывает подключение под вошедшей учётной записью (<code>SqlConnection</code>) и выполняет первый запрос —
+       сведения о сервере и о том, кем приложение подключилось. Код: <code>Data/Db.cs</code>, <code>Pages/Index.cshtml.cs</code>.</p>
+    <pre class="sql">@IndexModel.ConnectionSql</pre>
+</details>
+
+@if (Model.Connection is not null)
+{
+    <div class="card">
+        <h2>Подключение</h2>
+        <partial name="_Table" model="Model.Connection" />
+    </div>
+
+    <div class="stats">
+        <div class="stat"><div class="num">@Model.MembersCount</div><div class="cap">участников</div></div>
+        <div class="stat"><div class="num">@Model.HabitsCount</div><div class="cap">активных привычек</div></div>
+        <div class="stat"><div class="num">@Model.LogsCount</div><div class="cap">отметок всего</div></div>
+        <div class="stat"><div class="num">@Model.LogsToday</div><div class="cap">отметок сегодня</div></div>
+    </div>
+
+    <div class="cols">
+        <div class="card">
+            <div class="card-head">
+                <h2>Привычки на сегодня</h2>
+                <span class="muted small">@DateTime.Today.ToString("d MMMM yyyy")</span>
+            </div>
+            @if (!canCheckIn)
+            {
+                <p class="alert alert-info small">У вашей роли нет права EXECUTE на процедуру <code>usp_CheckIn</code> — отмечать привычки нельзя.</p>
+            }
+            <ul class="today-list">
+                @foreach (var habit in Model.Today)
+                {
+                    <li class="@(habit.DoneToday ? "done" : "")">
+                        <span class="dot" style="background:@habit.CategoryColor" title="@habit.CategoryName"></span>
+                        <span class="title">
+                            <a asp-page="/Habits/Details" asp-route-id="@habit.HabitId">@habit.Title</a>
+                            <span class="muted small"> · @habit.MemberName</span>
+                        </span>
+                        <span class="streak small" title="Текущая серия">@habit.CurrentStreak дн.</span>
+                        @if (habit.DoneToday)
+                        {
+                            <span class="tag tag-ok">выполнено</span>
+                            @if (canUndo)
+                            {
+                                <form method="post" asp-page-handler="Undo" asp-route-habitId="@habit.HabitId">
+                                    <button class="btn btn-small" type="submit" title="Снять отметку">↺</button>
+                                </form>
+                            }
+                        }
+                        else if (canCheckIn)
+                        {
+                            <form method="post" asp-page-handler="CheckIn" asp-route-habitId="@habit.HabitId">
+                                <button class="btn btn-small btn-ok" type="submit">Отметить</button>
+                            </form>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (Model.Today.Count == 0)
+            {
+                <p class="muted">Активных привычек нет.</p>
+            }
+        </div>
+
+        <div class="card">
+            <h2>Рейтинг за 30 дней</h2>
+            <p class="muted small">Представление <code>dbo.vw_MemberLeaderboard</code></p>
+            @if (Model.Leaderboard is not null)
+            {
+                <partial name="_Table" model="Model.Leaderboard" />
+            }
+        </div>
+    </div>
+}

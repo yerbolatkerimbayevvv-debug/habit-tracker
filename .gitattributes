@@ -1,0 +1,4 @@
+* text=auto
+*.cmd text eol=crlf
+*.sql text eol=crlf
+*.sln text eol=crlf

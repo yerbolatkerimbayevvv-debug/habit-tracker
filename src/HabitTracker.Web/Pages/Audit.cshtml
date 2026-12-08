@@ -1,0 +1,99 @@
+@page
+@model AuditModel
+@{
+    ViewData["Title"] = "Аудит и триггеры";
+}
+
+<details class="topic">
+    <summary><span class="lab">ЛЗ 6</span> DML-триггеры: контроль изменений и бизнес-правила</summary>
+    <ul>
+        <li>Измените, создайте или удалите привычку, отметьте выполнение — и вернитесь сюда: запись в журнал
+            добавил триггер <code>AFTER INSERT, UPDATE, DELETE</code>. Старые и новые значения берутся из таблиц
+            <code>deleted</code> и <code>inserted</code>.</li>
+        <li>Столбец «Кем» — <code>ORIGINAL_LOGIN()</code>: видно, под каким SQL-логином сделано изменение.</li>
+        <li>Бизнес-правила: отметка будущей датой, раньше начала привычки или для архивной привычки отклоняется (<code>THROW</code> в триггере).</li>
+        <li>Скрипт: <code>sql/05_triggers.sql</code>, демонстрация для SSMS: <code>sql/demo/lab07_transactions.sql</code> (блок F).</li>
+    </ul>
+</details>
+
+@if (Model.Triggers is not null)
+{
+    <div class="card">
+        <h2>Триггеры базы</h2>
+        <partial name="_Table" model="Model.Triggers" />
+    </div>
+}
+
+<div class="card">
+    <div class="card-head">
+        <h2>Журнал изменений (dbo.AuditLog)</h2>
+    </div>
+
+    @if (Model.DeniedMessage is not null)
+    {
+        <div class="alert alert-warn">
+            <strong>Доступ запрещён сервером.</strong> @Model.DeniedMessage
+            <div class="small" style="margin-top:6px">
+                Это ожидаемо: в <code>sql/08_security.sql</code> задано <code>DENY SELECT ON dbo.AuditLog TO role_habit_viewer</code>
+                (роль редактора наследует запрет). Журнал видит только администратор. При этом триггеры продолжают писать
+                в журнал и ваши изменения — они работают по цепочке владения, а не по вашим правам.
+            </div>
+        </div>
+    }
+    else
+    {
+        <form method="get" class="form-grid" style="margin-bottom:12px">
+            <div class="field">
+                <label asp-for="TableFilter">Таблица</label>
+                <select asp-for="TableFilter">
+                    <option value="">все</option>
+                    <option value="Habits">Habits</option>
+                    <option value="HabitLogs">HabitLogs</option>
+                </select>
+            </div>
+            <div class="field">
+                <label asp-for="ActionFilter">Операция</label>
+                <select asp-for="ActionFilter">
+                    <option value="">все</option>
+                    <option value="INSERT">INSERT</option>
+                    <option value="UPDATE">UPDATE</option>
+                    <option value="DELETE">DELETE</option>
+                </select>
+            </div>
+            <div class="field">
+                <label asp-for="Top">Показать последних</label>
+                <input asp-for="Top" type="number" min="10" max="500" required />
+            </div>
+            <div class="field">
+                <button class="btn btn-primary" type="submit">Показать</button>
+            </div>
+        </form>
+
+        @if (Model.Items.Count == 0)
+        {
+            <p class="muted">Записей нет. Измените что-нибудь в привычках или отметках.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="grid">
+                    <thead><tr><th>Когда</th><th>Кем</th><th>Таблица</th><th>Операция</th><th>Ключ</th><th>Было</th><th>Стало</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in Model.Items)
+                        {
+                            <tr>
+                                <td class="nowrap">@row.ChangedAt.ToString("dd.MM.yyyy HH:mm:ss")</td>
+                                <td>@row.ChangedBy</td>
+                                <td>@row.TableName</td>
+                                <td><span class="@("tag tag-" + row.ActionType.ToLowerInvariant())">@row.ActionType</span></td>
+                                <td>@row.KeyValue</td>
+                                <td class="json">@(row.OldValues ?? "—")</td>
+                                <td class="json">@(row.NewValues ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</div>

@@ -1,0 +1,139 @@
+@page
+@model TransactionsModel
+@{
+    ViewData["Title"] = "Транзакции";
+}
+
+<details class="topic">
+    <summary><span class="lab">ЛЗ 7</span> Транзакции COMMIT / ROLLBACK и обработка ошибок</summary>
+    <ul>
+        <li><strong>А.</strong> Процедура <code>usp_MergeHabits</code>: несколько UPDATE и DELETE внутри
+            <code>BEGIN TRANSACTION … COMMIT</code>; в блоке <code>CATCH</code> — <code>ROLLBACK</code> и <code>THROW</code>.
+            Флажок «смоделировать сбой» вызывает ошибку перед COMMIT.</li>
+        <li><strong>Б.</strong> Транзакция в коде приложения: <code>SqlConnection.BeginTransaction(уровень изоляции)</code>,
+            <code>Commit()</code> / <code>Rollback()</code>. Флажок «добавить повтор даты» нарушает UNIQUE — отменяются все INSERT.</li>
+        <li>Скрипты: <code>sql/06_transactions.sql</code>; демонстрация для SSMS (точки сохранения, XACT_STATE, блокировки):
+            <code>sql/demo/lab07_transactions.sql</code>.</li>
+    </ul>
+</details>
+
+@if (Model.Steps.Count > 0)
+{
+    <div class="card">
+        <h2>Журнал: @Model.StepsTitle</h2>
+        <pre class="log">@foreach (var step in Model.Steps)
+{<span class="@(step.StartsWith("ОШИБКА") ? "err" : "")">@step</span>@("\n")}</pre>
+    </div>
+}
+
+<div class="cols">
+    <div class="card">
+        <h2>А. Транзакция в хранимой процедуре</h2>
+        <p class="muted small">Объединение двух привычек одного участника: отметки переносятся, дубликаты удаляются, исходная уходит в архив.</p>
+        @if (Model.CanMerge)
+        {
+            <form method="post" asp-page-handler="Merge">
+                <div class="field">
+                    <label for="sourceId">Исходная привычка (будет в архиве)</label>
+                    <select id="sourceId" name="sourceId" required>
+                        @foreach (var item in Model.Habits)
+                        {
+                            <option value="@item.Id">@item.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="targetId">Целевая привычка (получит отметки)</label>
+                    <select id="targetId" name="targetId" required>
+                        @foreach (var item in Model.Habits)
+                        {
+                            <option value="@item.Id">@item.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field-inline">
+                    <input type="checkbox" id="simulateError" name="simulateError" value="true" checked />
+                    <label for="simulateError">смоделировать сбой перед COMMIT (покажет ROLLBACK)</label>
+                </div>
+                <button class="btn btn-primary" type="submit">Выполнить</button>
+            </form>
+        }
+        else
+        {
+            <p class="alert alert-info small">Нужно право EXECUTE на процедуру <code>usp_MergeHabits</code> — оно есть только у роли администратора.</p>
+        }
+        <pre class="sql">BEGIN TRY
+    BEGIN TRANSACTION;
+        UPDATE ... -- дата начала целевой привычки
+        UPDATE ... -- перенос отметок
+        DELETE ... -- дубликаты
+        IF @@SimulateError = 1 THROW 50039, N'...', 1;
+        UPDATE ... -- исходная -> архив
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF @@@@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;</pre>
+    </div>
+
+    <div class="card">
+        <h2>Б. Транзакция в приложении (ADO.NET)</h2>
+        <p class="muted small">Отметки за несколько дней подряд добавляются одной транзакцией: либо все, либо ни одной.</p>
+        @if (Model.CanInsertLogs)
+        {
+            <form method="post" asp-page-handler="Bulk">
+                <div class="field">
+                    <label for="habitId">Привычка</label>
+                    <select id="habitId" name="habitId" required>
+                        @foreach (var item in Model.Habits)
+                        {
+                            <option value="@item.Id">@item.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-grid" style="margin-bottom:12px">
+                    <div class="field">
+                        <label for="startDate">Первый день</label>
+                        <input type="date" id="startDate" name="startDate" value="@DateTime.Today.AddDays(-2).ToString("yyyy-MM-dd")" required />
+                    </div>
+                    <div class="field">
+                        <label for="days">Дней подряд</label>
+                        <input type="number" id="days" name="days" value="3" min="1" max="14" required />
+                    </div>
+                    <div class="field">
+                        <label for="isolation">Уровень изоляции</label>
+                        <select id="isolation" name="isolation">
+                            <option value="ReadCommitted">READ COMMITTED (по умолчанию)</option>
+                            <option value="ReadUncommitted">READ UNCOMMITTED</option>
+                            <option value="RepeatableRead">REPEATABLE READ</option>
+                            <option value="Serializable">SERIALIZABLE</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="field-inline">
+                    <input type="checkbox" id="addDuplicate" name="addDuplicate" value="true" />
+                    <label for="addDuplicate">добавить повтор даты (ошибка UNIQUE → ROLLBACK)</label>
+                </div>
+                <button class="btn btn-primary" type="submit">Выполнить</button>
+            </form>
+            <p class="muted small" style="margin-top:10px">Если за выбранные дни отметки уже есть, сработает UNIQUE — это тоже ROLLBACK.
+               Дата в будущем — ошибка из триггера, транзакцию откатит сам сервер.</p>
+        }
+        else
+        {
+            <p class="alert alert-info small">У вашей роли нет права INSERT на таблицу <code>dbo.HabitLogs</code>.</p>
+        }
+        <pre class="sql">// C#
+await using var tx = connection.BeginTransaction(IsolationLevel.ReadCommitted);
+try
+{
+    foreach (var date in dates) { command.Transaction = tx; await command.ExecuteNonQueryAsync(); }
+    await tx.CommitAsync();
+}
+catch (SqlException)
+{
+    await tx.RollbackAsync();
+}</pre>
+    </div>
+</div>

@@ -1,0 +1,14 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+*.swp
+
+# резервные копии и журналы
+*.bak
+*.trn
+scripts/backup_task.log

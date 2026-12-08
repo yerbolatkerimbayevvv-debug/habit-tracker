@@ -1,0 +1,36 @@
+@model TableResult
+@* Матрица прав: результат HAS_PERMS_BY_NAME (1 — разрешено, 0 — запрещено, NULL — неприменимо). *@
+<div class="table-wrap">
+    <table class="grid matrix">
+        <thead>
+            <tr>
+                @foreach (var column in Model.Columns)
+                {
+                    <th>@column</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    @foreach (var value in row)
+                    {
+                        if (value is int flag)
+                        {
+                            <td class="@(flag == 1 ? "yes" : "no")">@(flag == 1 ? "✔" : "✖")</td>
+                        }
+                        else if (value is null)
+                        {
+                            <td class="muted">—</td>
+                        }
+                        else
+                        {
+                            <td>@value</td>
+                        }
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

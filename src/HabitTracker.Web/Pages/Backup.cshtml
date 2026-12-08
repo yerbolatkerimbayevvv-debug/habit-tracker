@@ -1,0 +1,125 @@
+@page
+@model BackupModel
+@{
+    ViewData["Title"] = "Резервные копии";
+    var hasFull = Model.Plan.Count > 0;
+}
+
+<details class="topic">
+    <summary><span class="lab">ЛЗ 13</span> Full, Differential, Log Backup и Restore после моделируемого сбоя</summary>
+    <p><strong>Сценарий демонстрации</strong> (кнопки ниже идут в том же порядке):</p>
+    <ol class="steps">
+        <li><strong>Полная копия</strong> — вся база; основа цепочки.</li>
+        <li>Измените данные (отметьте привычку) → <strong>разностная копия</strong>: только изменённое после полной.</li>
+        <li>Ещё изменение → <strong>копия журнала</strong>: все транзакции после предыдущей копии (нужна модель восстановления FULL).</li>
+        <li><strong>Смоделировать сбой</strong> — «случайно» удалить все привычки.</li>
+        <li><strong>Восстановить</strong>: FULL и DIFF с <code>NORECOVERY</code>, журналы, затем <code>RECOVERY</code>.</li>
+        <li>Проверка: состояние ONLINE, счётчики строк вернулись, <code>DBCC CHECKDB</code> без ошибок.</li>
+    </ol>
+    <p class="small">Скрипт: <code>sql/07_backup_procedures.sql</code>; тот же сценарий для SSMS: <code>sql/demo/lab13_backup_restore.sql</code>.</p>
+</details>
+
+@if (Model.Log.Count > 0)
+{
+    <div class="card">
+        <h2>Журнал: @Model.LogTitle</h2>
+        <pre class="log">@foreach (var line in Model.Log)
+{<span class="@(line.StartsWith("ОШИБКА") ? "err" : "")">@line</span>@("\n")}</pre>
+    </div>
+}
+
+<div class="card">
+    <h2>Состояние базы</h2>
+    @if (Model.State is not null)
+    {
+        <partial name="_Table" model="Model.State" />
+    }
+</div>
+
+<div class="cols">
+    <div class="card">
+        <h2>1–3. Создать резервную копию</h2>
+        <div class="row">
+            <form method="post" asp-page-handler="Backup" asp-route-type="FULL">
+                <button class="btn btn-primary" type="submit">Полная (Full)</button>
+            </form>
+            <form method="post" asp-page-handler="Backup" asp-route-type="DIFF">
+                <button class="btn" type="submit" disabled="@(!hasFull)">Разностная (Differential)</button>
+            </form>
+            <form method="post" asp-page-handler="Backup" asp-route-type="LOG">
+                <button class="btn" type="submit" disabled="@(!hasFull)">Журнал (Log)</button>
+            </form>
+            <form method="post" asp-page-handler="Verify">
+                <button class="btn" type="submit" disabled="@(!hasFull)">Проверить копии</button>
+            </form>
+        </div>
+        <pre class="sql">BACKUP DATABASE HabitTrackerApp TO DISK = @@file WITH INIT, CHECKSUM;                 -- Full
+BACKUP DATABASE HabitTrackerApp TO DISK = @@file WITH DIFFERENTIAL, INIT, CHECKSUM;   -- Differential
+BACKUP LOG      HabitTrackerApp TO DISK = @@file WITH INIT, CHECKSUM;                 -- Log
+RESTORE VERIFYONLY FROM DISK = @@file WITH CHECKSUM;                               -- проверка</pre>
+    </div>
+
+    <div class="card">
+        <h2>4–5. Сбой и восстановление</h2>
+        <div class="row">
+            <form method="post" asp-page-handler="Failure"
+                  onsubmit="return confirm('Удалить все привычки, отметки и цели? Вернуть их можно будет только из резервной копии.');">
+                <button class="btn btn-danger" type="submit" disabled="@(!hasFull)">Смоделировать сбой</button>
+            </form>
+            <form method="post" asp-page-handler="Restore"
+                  onsubmit="return confirm('Восстановить базу из резервных копий? Все подключения к базе будут разорваны, изменения после последней копии пропадут.');">
+                <button class="btn btn-ok" type="submit" disabled="@(!hasFull)">Восстановить</button>
+            </form>
+            <form method="post" asp-page-handler="Online">
+                <button class="btn btn-small" type="submit" title="Если восстановление прервалось и база осталась в состоянии RESTORING или OFFLINE">Вернуть базу в работу</button>
+            </form>
+        </div>
+        @if (!hasFull)
+        {
+            <p class="muted small" style="margin-top:10px">Сначала создайте полную копию — без неё нечего восстанавливать.</p>
+        }
+        else
+        {
+            <h3 style="margin:14px 0 6px">План восстановления</h3>
+            <div class="table-wrap">
+                <table class="grid">
+                    <thead><tr><th>#</th><th>Копия</th><th>Создана</th><th>Файл</th></tr></thead>
+                    <tbody>
+                        @for (var i = 0; i < Model.Plan.Count; i++)
+                        {
+                            <tr>
+                                <td>@(i + 1)</td>
+                                <td><span class="tag">@Model.Plan[i].Kind</span></td>
+                                <td class="nowrap">@Model.Plan[i].FinishedAt.ToString("dd.MM.yyyy HH:mm:ss")</td>
+                                <td class="small">@Model.Plan[i].File</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <pre class="sql">ALTER DATABASE HabitTrackerApp SET OFFLINE WITH ROLLBACK IMMEDIATE;
+RESTORE DATABASE HabitTrackerApp FROM DISK = @@full WITH REPLACE, NORECOVERY;
+RESTORE DATABASE HabitTrackerApp FROM DISK = @@diff WITH NORECOVERY;
+RESTORE LOG      HabitTrackerApp FROM DISK = @@log  WITH NORECOVERY;
+RESTORE DATABASE HabitTrackerApp WITH RECOVERY;
+DBCC CHECKDB (HabitTrackerApp) WITH NO_INFOMSGS;</pre>
+    </div>
+</div>
+
+<div class="cols">
+    <div class="card">
+        <h2>История резервных копий (msdb)</h2>
+        @if (Model.History is not null)
+        {
+            <partial name="_Table" model="Model.History" />
+        }
+    </div>
+    <div class="card">
+        <h2>История восстановлений (msdb)</h2>
+        @if (Model.RestoreHistory is not null)
+        {
+            <partial name="_Table" model="Model.RestoreHistory" />
+        }
+    </div>
+</div>

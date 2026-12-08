@@ -1,0 +1,84 @@
+@page
+@model CategoriesModel
+@{
+    ViewData["Title"] = "Категории";
+    var canWrite = Model.Session.Can(Perm.CategoriesWrite);
+    var editing = Model.Input.CategoryId != 0;
+}
+
+<details class="topic">
+    <summary><span class="lab">ЛЗ 10, 6</span> CRUD и триггер INSTEAD OF DELETE</summary>
+    <ul>
+        <li>Попробуйте удалить категорию, в которой есть привычки: вместо удаления выполнится триггер
+            <code>trg_Categories_InsteadOfDelete</code> и вернёт ошибку 50020 с понятным текстом.</li>
+        <li>Категорию без привычек (например, «Отдых») тот же триггер удалит.</li>
+        <li>Цвет проверяет <code>CHECK</code> (формат #RRGGBB), название — <code>UNIQUE</code>.</li>
+    </ul>
+</details>
+
+<div class="cols">
+    <div class="card">
+        <h2>Список</h2>
+        <div class="table-wrap">
+            <table class="grid">
+                <thead><tr><th>Категория</th><th>Описание</th><th>Привычек</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var category in Model.Items)
+                    {
+                        <tr>
+                            <td class="nowrap"><span class="dot" style="background:@category.Color"></span><strong>@category.Name</strong></td>
+                            <td>@(category.Description ?? "—")</td>
+                            <td>@category.HabitsCount</td>
+                            <td class="actions">
+                                @if (canWrite)
+                                {
+                                    <a class="btn btn-small" asp-page="/Categories" asp-route-Edit="@category.CategoryId">Изменить</a>
+                                    <form method="post" asp-page-handler="Delete" asp-route-id="@category.CategoryId"
+                                          onsubmit="return confirm('Удалить категорию?');">
+                                        <button class="btn btn-small btn-danger" type="submit">Удалить</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>@(editing ? "Изменение категории" : "Новая категория")</h2>
+        @if (canWrite)
+        {
+            <form method="post" asp-page-handler="Save">
+                <input type="hidden" asp-for="Input.CategoryId" />
+                <div class="field">
+                    <label asp-for="Input.Name"></label>
+                    <input asp-for="Input.Name" type="text" required minlength="2" maxlength="60" />
+                    <span asp-validation-for="Input.Name"></span>
+                </div>
+                <div class="field">
+                    <label asp-for="Input.Color"></label>
+                    <input asp-for="Input.Color" type="color" />
+                    <span asp-validation-for="Input.Color"></span>
+                </div>
+                <div class="field">
+                    <label asp-for="Input.Description"></label>
+                    <input asp-for="Input.Description" type="text" maxlength="200" />
+                    <span asp-validation-for="Input.Description"></span>
+                </div>
+                <div class="row">
+                    <button class="btn btn-primary" type="submit">@(editing ? "Сохранить" : "Добавить")</button>
+                    @if (editing)
+                    {
+                        <a class="btn" asp-page="/Categories">Отмена</a>
+                    }
+                </div>
+            </form>
+        }
+        else
+        {
+            <p class="alert alert-info small">У вашей роли нет прав INSERT / UPDATE / DELETE на таблицу <code>dbo.Categories</code> — доступно только чтение.</p>
+        }
+    </div>
+</div>

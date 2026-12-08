@@ -1,0 +1,98 @@
+@page
+@model MembersModel
+@{
+    ViewData["Title"] = "Участники";
+    var canWrite = Model.Session.Can(Perm.MembersWrite);
+    var editing = Model.Input.MemberId != 0;
+}
+
+<details class="topic">
+    <summary><span class="lab">ЛЗ 10</span> CRUD, ограничения UNIQUE / CHECK и внешний ключ</summary>
+    <ul>
+        <li>Создание, чтение, изменение и удаление — параметризованные запросы в <code>Data/CatalogRepository.cs</code>.</li>
+        <li>Повтор имени пользователя или e-mail отклонит <code>UNIQUE</code>; e-mail без «@@» — <code>CHECK</code>.</li>
+        <li>Удаление участника, у которого есть привычки, отклонит внешний ключ <code>FK_Habits_Members</code> (ошибка 547).</li>
+    </ul>
+</details>
+
+<div class="cols">
+    <div class="card">
+        <div class="card-head">
+            <h2>Список</h2>
+            <form method="get" class="row">
+                <input type="search" name="Q" value="@Model.Q" maxlength="100" placeholder="имя, логин или e-mail" style="width:220px" />
+                <button class="btn btn-small" type="submit">Найти</button>
+            </form>
+        </div>
+        <div class="table-wrap">
+            <table class="grid">
+                <thead><tr><th>Участник</th><th>E-mail</th><th>Привычек</th><th>Статус</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var member in Model.Items)
+                    {
+                        <tr>
+                            <td><strong>@member.FullName</strong><div class="muted small">@member.UserName</div></td>
+                            <td>@member.Email</td>
+                            <td>@member.HabitsCount</td>
+                            <td><span class="tag @(member.IsActive ? "tag-ok" : "tag-off")">@(member.IsActive ? "активен" : "неактивен")</span></td>
+                            <td class="actions">
+                                @if (canWrite)
+                                {
+                                    <a class="btn btn-small" asp-page="/Members" asp-route-Edit="@member.MemberId" asp-route-Q="@Model.Q">Изменить</a>
+                                    <form method="post" asp-page-handler="Delete" asp-route-id="@member.MemberId" asp-route-Q="@Model.Q"
+                                          onsubmit="return confirm('Удалить участника?');">
+                                        <button class="btn btn-small btn-danger" type="submit">Удалить</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (Model.Items.Count == 0)
+        {
+            <p class="muted">Никого не найдено.</p>
+        }
+    </div>
+
+    <div class="card">
+        <h2>@(editing ? "Изменение участника" : "Новый участник")</h2>
+        @if (canWrite)
+        {
+            <form method="post" asp-page-handler="Save" asp-route-Q="@Model.Q">
+                <input type="hidden" asp-for="Input.MemberId" />
+                <div class="field">
+                    <label asp-for="Input.UserName"></label>
+                    <input asp-for="Input.UserName" type="text" required minlength="3" maxlength="50" pattern="\S+" />
+                    <span asp-validation-for="Input.UserName"></span>
+                </div>
+                <div class="field">
+                    <label asp-for="Input.FullName"></label>
+                    <input asp-for="Input.FullName" type="text" required maxlength="100" />
+                    <span asp-validation-for="Input.FullName"></span>
+                </div>
+                <div class="field">
+                    <label asp-for="Input.Email"></label>
+                    <input asp-for="Input.Email" type="email" required maxlength="256" />
+                    <span asp-validation-for="Input.Email"></span>
+                </div>
+                <div class="field-inline">
+                    <input asp-for="Input.IsActive" type="checkbox" />
+                    <label asp-for="Input.IsActive"></label>
+                </div>
+                <div class="row">
+                    <button class="btn btn-primary" type="submit">@(editing ? "Сохранить" : "Добавить")</button>
+                    @if (editing)
+                    {
+                        <a class="btn" asp-page="/Members" asp-route-Q="@Model.Q">Отмена</a>
+                    }
+                </div>
+            </form>
+        }
+        else
+        {
+            <p class="alert alert-info small">У вашей роли нет прав INSERT / UPDATE / DELETE на таблицу <code>dbo.Members</code> — доступно только чтение.</p>
+        }
+    </div>
+</div>

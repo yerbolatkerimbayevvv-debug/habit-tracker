@@ -1,0 +1,207 @@
+@page
+@model HabitTracker.Web.Pages.Habits.DetailsModel
+@{
+    var habit = Model.Habit!;
+    ViewData["Title"] = habit.Title;
+    var canUpdate = Model.Session.Can(Perm.HabitsUpdate);
+    var canDelete = Model.Session.Can(Perm.HabitsDelete);
+    var canCheckIn = Model.Session.Can(Perm.CheckIn);
+    var canDeleteLog = Model.Session.Can(Perm.LogsDelete);
+    var canAddGoal = Model.Session.Can(Perm.GoalsInsert);
+    var canDeleteGoal = Model.Session.Can(Perm.GoalsDelete);
+}
+
+<details class="topic">
+    <summary><span class="lab">ЛЗ 5–6, 10–11</span> Функции, процедура, триггеры и удаление</summary>
+    <ul>
+        <li>Серия и процент выполнения — скалярные функции <code>fn_CurrentStreak</code> и <code>fn_CompletionRate</code>.</li>
+        <li>Календарь — табличная функция <code>fn_HabitCalendar(@@HabitId, @@From, @@To)</code>.</li>
+        <li>Отметка — процедура <code>usp_CheckIn</code>. Попробуйте дату в будущем или раньше начала привычки:
+            отметку отклонит триггер <code>trg_HabitLogs_Validate</code>.</li>
+        <li>Цель становится достигнутой автоматически — триггер <code>trg_HabitLogs_GoalAchieved</code>.</li>
+        <li>Удаление привычки — <code>DELETE</code> с параметром; отметки и цели удаляются каскадно.</li>
+    </ul>
+</details>
+
+<div class="card">
+    <div class="card-head">
+        <div>
+            <span class="dot" style="background:@habit.CategoryColor"></span>
+            <strong>@habit.CategoryName</strong>
+            <span class="muted"> · @habit.MemberName · @habit.FrequencyTitle · с @habit.StartDate.ToString("dd.MM.yyyy")</span>
+            @if (habit.IsArchived)
+            {
+                <span class="tag tag-off">архив</span>
+            }
+        </div>
+        <div class="row">
+            <a class="btn btn-small" asp-page="/Habits/Index">← К списку</a>
+            @if (canUpdate)
+            {
+                <a class="btn btn-small" asp-page="/Habits/Edit" asp-route-id="@habit.HabitId">Изменить</a>
+            }
+            @if (canDelete)
+            {
+                <form method="post" asp-page-handler="Delete" asp-route-id="@habit.HabitId"
+                      onsubmit="return confirm('Удалить привычку вместе со всеми отметками и целями?');">
+                    <button class="btn btn-small btn-danger" type="submit">Удалить</button>
+                </form>
+            }
+        </div>
+    </div>
+    @if (!string.IsNullOrEmpty(habit.Description))
+    {
+        <p>@habit.Description</p>
+    }
+    @if (!canDelete)
+    {
+        <p class="muted small">Кнопки «Удалить» нет: у вашей роли нет права DELETE на таблицу <code>dbo.Habits</code>.</p>
+    }
+</div>
+
+<div class="stats">
+    <div class="stat"><div class="num">@Model.Streak</div><div class="cap">текущая серия, дней</div></div>
+    <div class="stat"><div class="num">@Model.Rate30.ToString("0.#")%</div><div class="cap">выполнение за 30 дней</div></div>
+    <div class="stat"><div class="num">@habit.TotalLogs</div><div class="cap">отметок всего</div></div>
+    <div class="stat"><div class="num">@(habit.LastLogDate?.ToString("dd.MM") ?? "—")</div><div class="cap">последняя отметка</div></div>
+</div>
+
+<div class="cols">
+    <div class="card">
+        <h2>Последние 4 недели</h2>
+        <div class="calendar">
+            @foreach (var day in Model.Calendar)
+            {
+                <div class="day @(day.IsDone ? "done" : "")" title="@day.Date.ToString("dd.MM.yyyy")@(day.IsDone ? $" — количество {day.Quantity}" : "")">@day.Date.Day</div>
+            }
+        </div>
+        <p class="muted small" style="margin-top:10px">Источник: <code>SELECT * FROM dbo.fn_HabitCalendar(...)</code></p>
+    </div>
+
+    <div class="card">
+        <h2>Отметить выполнение</h2>
+        @if (canCheckIn)
+        {
+            <form method="post" asp-page-handler="CheckIn" asp-route-id="@habit.HabitId">
+                <div class="form-grid">
+                    <div class="field">
+                        <label asp-for="CheckIn.LogDate"></label>
+                        <input asp-for="CheckIn.LogDate" type="date" required />
+                    </div>
+                    <div class="field">
+                        <label asp-for="CheckIn.Quantity"></label>
+                        <input asp-for="CheckIn.Quantity" type="number" min="1" max="1000" required />
+                    </div>
+                </div>
+                <div class="field" style="margin-top:12px">
+                    <label asp-for="CheckIn.Note"></label>
+                    <input asp-for="CheckIn.Note" type="text" maxlength="300" />
+                </div>
+                <button class="btn btn-ok" type="submit">Сохранить отметку</button>
+            </form>
+        }
+        else
+        {
+            <p class="alert alert-info small">У вашей роли нет права EXECUTE на процедуру <code>usp_CheckIn</code>.</p>
+        }
+    </div>
+</div>
+
+<div class="cols">
+    <div class="card">
+        <h2>Отметки</h2>
+        @if (Model.Logs.Count == 0)
+        {
+            <p class="muted">Отметок пока нет.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="grid">
+                    <thead><tr><th>Дата</th><th>Кол-во</th><th>Заметка</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var log in Model.Logs)
+                        {
+                            <tr>
+                                <td class="nowrap">@log.LogDate.ToString("dd.MM.yyyy")</td>
+                                <td>@log.Quantity</td>
+                                <td>@(log.Note ?? "—")</td>
+                                <td class="actions">
+                                    @if (canDeleteLog)
+                                    {
+                                        <form method="post" asp-page-handler="DeleteLog" asp-route-id="@habit.HabitId" asp-route-logId="@log.LogId">
+                                            <button class="btn btn-small btn-danger" type="submit">Удалить</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="muted small">Показаны последние 20.</p>
+        }
+    </div>
+
+    <div class="card">
+        <h2>Цели</h2>
+        @if (Model.Goals.Count == 0)
+        {
+            <p class="muted">Целей пока нет.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="grid">
+                    <thead><tr><th>Цель</th><th>Срок</th><th>Статус</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var goal in Model.Goals)
+                        {
+                            <tr>
+                                <td>@goal.TargetDays дн.</td>
+                                <td class="nowrap">@(goal.Deadline?.ToString("dd.MM.yyyy") ?? "—")</td>
+                                <td>
+                                    @if (goal.IsAchieved)
+                                    {
+                                        <span class="tag tag-ok">достигнута @goal.AchievedAt?.ToString("dd.MM.yyyy")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="tag">@habit.TotalLogs из @goal.TargetDays</span>
+                                    }
+                                </td>
+                                <td class="actions">
+                                    @if (canDeleteGoal)
+                                    {
+                                        <form method="post" asp-page-handler="DeleteGoal" asp-route-id="@habit.HabitId" asp-route-goalId="@goal.GoalId">
+                                            <button class="btn btn-small btn-danger" type="submit">Удалить</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (canAddGoal)
+        {
+            <form method="post" asp-page-handler="AddGoal" asp-route-id="@habit.HabitId" style="margin-top:12px">
+                <div class="form-grid">
+                    <div class="field">
+                        <label asp-for="Goal.TargetDays"></label>
+                        <input asp-for="Goal.TargetDays" type="number" min="1" max="3650" required />
+                    </div>
+                    <div class="field">
+                        <label asp-for="Goal.Deadline"></label>
+                        <input asp-for="Goal.Deadline" type="date" />
+                    </div>
+                    <div class="field">
+                        <button class="btn" type="submit">Добавить цель</button>
+                    </div>
+                </div>
+            </form>
+        }
+    </div>
+</div>

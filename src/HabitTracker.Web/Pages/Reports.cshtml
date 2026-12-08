@@ -1,0 +1,135 @@
+@page
+@model ReportsModel
+@{
+    ViewData["Title"] = "Отчёты и запросы";
+    var isMember = Model.R == "member";
+}
+
+<details class="topic">
+    <summary><span class="lab">ЛЗ 4–5</span> SELECT, JOIN, GROUP BY, HAVING, подзапросы, VIEW, функции, процедуры</summary>
+    <p>Выберите отчёт слева: справа появится текст запроса и его результат. Параметры (<code>@@Days</code>, <code>@@MinLogs</code>)
+       передаются как параметры запроса. Те же запросы для SSMS — в файле <code>sql/demo/lab04_queries.sql</code>.</p>
+</details>
+
+<div class="cols" style="grid-template-columns: 300px 1fr">
+    <div class="card">
+        <h2>Запросы</h2>
+        @foreach (var grp in Model.All.GroupBy(r => r.Group))
+        {
+            <p class="muted small" style="margin:10px 0 4px"><span class="lab">@grp.Key</span></p>
+            @foreach (var report in grp)
+            {
+                <div style="margin-bottom:6px">
+                    <a asp-page="/Reports" asp-route-R="@report.Key" asp-route-Days="@Model.Days" asp-route-MinLogs="@Model.MinLogs"
+                       style="@(Model.Current?.Key == report.Key && !isMember ? "font-weight:700" : "")">@report.Title</a>
+                    <div class="muted small">@report.Technique</div>
+                </div>
+            }
+        }
+        <p class="muted small" style="margin:10px 0 4px"><span class="lab">ЛЗ 5</span></p>
+        <div>
+            <a asp-page="/Reports" asp-route-R="member" asp-route-Days="@Model.Days" style="@(isMember ? "font-weight:700" : "")">Отчёт по участнику</a>
+            <div class="muted small">Процедура с двумя наборами + табличная функция</div>
+        </div>
+    </div>
+
+    <div>
+        @if (isMember)
+        {
+            <div class="card">
+                <h2>Отчёт по участнику</h2>
+                <form method="get" class="form-grid">
+                    <input type="hidden" name="R" value="member" />
+                    <div class="field">
+                        <label asp-for="MemberId">Участник</label>
+                        <select asp-for="MemberId">
+                            @foreach (var item in Model.Members)
+                            {
+                                <option value="@item.Id">@item.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label asp-for="Days">Период, дней</label>
+                        <input asp-for="Days" type="number" min="1" max="365" required />
+                    </div>
+                    <div class="field">
+                        <button class="btn btn-primary" type="submit">Показать</button>
+                    </div>
+                </form>
+                <pre class="sql">EXEC dbo.usp_MemberReport @@MemberId = @@id, @@DateFrom = @@from, @@DateTo = @@to;
+-- процедура возвращает два результирующих набора; второй читается после SqlDataReader.NextResultAsync()</pre>
+
+                @if (Model.MemberSummary is not null)
+                {
+                    <h3>Набор 1 — сводка</h3>
+                    <partial name="_Table" model="Model.MemberSummary" />
+                }
+                @if (Model.MemberDetails is not null)
+                {
+                    <h3>Набор 2 — по привычкам</h3>
+                    <partial name="_Table" model="Model.MemberDetails" />
+                }
+            </div>
+
+            @if (Model.MemberStats is not null)
+            {
+                <div class="card">
+                    <h2>Многооператорная табличная функция</h2>
+                    <pre class="sql">SELECT Title, TotalLogs, CurrentStreak, Rate30
+FROM dbo.fn_MemberStats(@@MemberId)
+ORDER BY TotalLogs DESC;</pre>
+                    <partial name="_Table" model="Model.MemberStats" />
+                </div>
+            }
+        }
+        else if (Model.Current is not null)
+        {
+            <div class="card">
+                <div class="card-head">
+                    <h2>@Model.Current.Title</h2>
+                    <span><span class="lab">@Model.Current.Group</span> <span class="muted small">@Model.Current.Technique</span></span>
+                </div>
+
+                @if (Model.Current.UsesDays || Model.Current.UsesMinLogs)
+                {
+                    <form method="get" class="form-grid" style="margin-bottom:12px">
+                        <input type="hidden" name="R" value="@Model.Current.Key" />
+                        @if (Model.Current.UsesDays)
+                        {
+                            <div class="field">
+                                <label asp-for="Days">@@Days — период, дней</label>
+                                <input asp-for="Days" type="number" min="1" max="365" required />
+                            </div>
+                        }
+                        else
+                        {
+                            <input type="hidden" asp-for="Days" />
+                        }
+                        @if (Model.Current.UsesMinLogs)
+                        {
+                            <div class="field">
+                                <label asp-for="MinLogs">@@MinLogs — минимум отметок</label>
+                                <input asp-for="MinLogs" type="number" min="1" max="1000" required />
+                            </div>
+                        }
+                        else
+                        {
+                            <input type="hidden" asp-for="MinLogs" />
+                        }
+                        <div class="field">
+                            <button class="btn btn-primary" type="submit">Выполнить</button>
+                        </div>
+                    </form>
+                }
+
+                <pre class="sql">@Model.Current.Sql</pre>
+
+                @if (Model.Result is not null)
+                {
+                    <partial name="_Table" model="Model.Result" />
+                }
+            </div>
+        }
+    </div>
+</div>

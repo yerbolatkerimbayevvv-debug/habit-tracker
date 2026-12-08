@@ -1,0 +1,44 @@
+@model TableResult
+@* Универсальный вывод результата запроса: столбцы и строки берутся из SqlDataReader. *@
+@{
+    string Format(object? value) => value switch
+    {
+        null => "—",
+        DateTime d => d.TimeOfDay == TimeSpan.Zero ? d.ToString("dd.MM.yyyy") : d.ToString("dd.MM.yyyy HH:mm"),
+        bool b => b ? "да" : "нет",
+        decimal m => m.ToString("0.##"),
+        double f => f.ToString("0.##"),
+        _ => value.ToString() ?? ""
+    };
+}
+@if (Model.Rows.Count == 0)
+{
+    <p class="muted">Запрос не вернул строк.</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="grid">
+            <thead>
+                <tr>
+                    @foreach (var column in Model.Columns)
+                    {
+                        <th>@column</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr>
+                        @foreach (var value in row)
+                        {
+                            <td>@Format(value)</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="muted small">Строк: @Model.Rows.Count</p>
+}

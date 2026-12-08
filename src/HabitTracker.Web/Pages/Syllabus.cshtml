@@ -1,0 +1,67 @@
+@page
+@model SyllabusModel
+@{
+    ViewData["Title"] = "Карта силлабуса";
+}
+
+<div class="card">
+    <h2>Дисциплина «Разработка приложений баз данных» — где что демонстрируется</h2>
+    <p class="muted">Каждая лабораторная работа силлабуса связана со страницей приложения и файлом проекта.
+       На страницах есть раскрывающийся блок «что здесь демонстрируется» с текстом SQL.</p>
+    <div class="table-wrap">
+        <table class="grid">
+            <thead>
+                <tr><th>Нед.</th><th>Тема лабораторной работы</th><th>Где в приложении</th><th>Файлы</th><th>Что показать</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var item in SyllabusModel.Items)
+                {
+                    <tr>
+                        <td>@item.Week</td>
+                        <td><span class="lab">@item.Lab</span> @item.Topic</td>
+                        <td>
+                            @if (item.Page is not null)
+                            {
+                                <a asp-page="@item.Page">@item.Where</a>
+                            }
+                            else
+                            {
+                                @item.Where
+                            }
+                        </td>
+                        <td class="small"><code>@item.Files</code></td>
+                        <td class="small">@item.HowToShow</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <h2><span class="lab">ЛЗ 15</span> Сценарий итоговой демонстрации (10–15 минут)</h2>
+    <ol class="steps">
+        <li><strong>База.</strong> «Установка БД»: сервер, редакция, список скриптов. Открыть <code>docs/database-design.md</code> — ER-модель.</li>
+        <li><strong>Вход и роли.</strong> Войти как <code>hta_viewer</code>: кнопок изменения нет, «Аудит» закрыт сервером (DENY).
+            Войти как <code>hta_editor</code>: можно создавать и отмечать, удалить привычку нельзя (DENY DELETE).</li>
+        <li><strong>CRUD.</strong> Под <code>hta_admin</code>: создать привычку (показать валидацию и ошибку UNIQUE), изменить, отметить выполнение, удалить.</li>
+        <li><strong>Поиск и процедуры.</strong> «Привычки»: поиск, фильтры, сортировка, страницы — процедура <code>usp_SearchHabits</code>.</li>
+        <li><strong>Запросы.</strong> «Отчёты»: JOIN, GROUP BY / HAVING, подзапрос, представление, функции, процедура с двумя наборами.</li>
+        <li><strong>Триггеры.</strong> Отметка будущей датой → отказ; удаление занятой категории → отказ; «Аудит» показывает, кто и что менял.</li>
+        <li><strong>Транзакции.</strong> «Транзакции»: вариант А со сбоем (ROLLBACK), вариант Б с повтором даты (ROLLBACK), затем успешный COMMIT.</li>
+        <li><strong>Безопасность.</strong> «Безопасность»: Logins, Users, Roles, матрица прав; выполнить GRANT и REVOKE и показать изменение матрицы.</li>
+        <li><strong>Backup / Restore.</strong> «Резервные копии»: Full → Differential → Log → сбой → восстановление → проверка.</li>
+        <li><strong>SQL Server Agent.</strong> «SQL Server Agent»: задания, шаги, расписания, владелец с минимальными правами; запуск.</li>
+    </ol>
+</div>
+
+<div class="card">
+    <h2>Архитектура приложения</h2>
+    <ul class="steps">
+        <li><strong>Интерфейс</strong> — ASP.NET Core Razor Pages (<code>Pages/</code>): страницы и формы, проверка ввода.</li>
+        <li><strong>Доступ к данным</strong> — ADO.NET, <code>Microsoft.Data.SqlClient</code> (<code>Data/</code>): только параметризованные запросы и вызовы процедур.</li>
+        <li><strong>База данных</strong> — Microsoft SQL Server (<code>sql/</code>): ограничения, представления, функции, процедуры, триггеры, роли.</li>
+        <li><strong>Два подключения</strong>: пользовательское — под SQL-логином вошедшего (права ограничивает сервер);
+            служебное — Windows-аутентификация владельца, только для обслуживания (установка, Backup/Restore, Agent, управление правами).</li>
+    </ul>
+</div>

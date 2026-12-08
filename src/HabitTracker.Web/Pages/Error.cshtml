@@ -1,0 +1,12 @@
+@page
+@model ErrorModel
+@{
+    ViewData["Title"] = "Ошибка";
+}
+
+<div class="card">
+    <h2>Что-то пошло не так</h2>
+    <p>@Model.Message</p>
+    <p class="muted small">Подробности — в окне консоли, где запущено приложение.</p>
+    <p><a class="btn" asp-page="/Index">На главную</a> <a class="btn" asp-page="/Setup">Установка БД</a></p>
+</div>
